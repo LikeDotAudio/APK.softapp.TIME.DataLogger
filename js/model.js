@@ -381,6 +381,40 @@
     return [...(v.readings || []).map(row('reading')), ...(v.settings || []).map(row('setting'))];
   }
 
+  /* The snapshot table's row→IFC mapping (ROAD-3598: every table offers IFC beside CSV). APKTable
+     'data-logger-snapshot' takes it as opts.ifc: each row shown is one IfcPerformanceHistory (Name the
+     alias, Identification the leaf, ObjectType reading | setting, LifeCyclePhase 'Operation') with
+     APK_CaptureValue (Device, Leaf, Reads verbatim, Unit, Kind, CapturedAt). `picked()` gives the
+     snapshot shown, { device, ts } (ts in seconds); the GlobalIds hang off it, so the same tick
+     exports to the same file. */
+  function snapshotIfc(picked) {
+    const now = () => (typeof picked === 'function' ? picked() : picked) || {};
+    const at = () => { const t = Number(now().ts); return Number.isFinite(t) ? new Date(t * 1000).toISOString().slice(0, 19) : null; };
+    return {
+      get file() { const p = now(); return `snapshot_${String(p.device || 'device').replace(/[^A-Za-z0-9_-]+/g, '_')}_${Math.floor(Number(p.ts) || 0)}`; },
+      get project() { return `Snapshot ${now().device || ''}`.trim(); },
+      get roles() { const p = now(); return ['data-logger', String(p.device || ''), String(Math.floor(Number(p.ts) * 1000) || 0)]; },
+      row: (r) => ({
+        entity: 'IfcPerformanceHistory',
+        key: `${r.kind}/${r.leaf}`,
+        name: r.alias || r.leaf || null,
+        identification: r.leaf || null,
+        objectType: r.kind || null,
+        lifeCyclePhase: 'Operation',
+        psets: {
+          APK_CaptureValue: {
+            Device: now().device ? { value: String(now().device), measure: 'IfcIdentifier' } : null,
+            Leaf: r.leaf ? { value: r.leaf, measure: 'IfcIdentifier' } : null,
+            Reads: r.value !== '' && r.value != null ? { value: String(r.value), measure: 'IfcText' } : null,
+            Unit: r.unit || null,
+            Kind: r.kind || null,
+            CapturedAt: at() ? { value: at(), measure: 'IfcDateTime' } : null,
+          },
+        },
+      }),
+    };
+  }
+
   /* The tick nearest t on a device's timeline (or null). */
   function nearestTick(ticks, t) {
     if (!ticks || !ticks.length) return null;
@@ -402,6 +436,6 @@
   return {
     OVERLOAD, isOL, UNITLESS, ON_OFF, num, normUnit, fmt, withUnit, autoName, autoAlias, roleOf, seriesId,
     unitsFor, buildSeries, applyLive, lastAtOrBefore, valueAt, isBinary, unitKey, rangeIn, padded,
-    groupByUnit, scale, position, axisTicks, symlog, readout, niceTicks, visible, changes, snapshotRows, nearestTick, deviceSlots,
+    groupByUnit, scale, position, axisTicks, symlog, readout, niceTicks, visible, changes, snapshotRows, snapshotIfc, nearestTick, deviceSlots,
   };
 }));

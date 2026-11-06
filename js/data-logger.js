@@ -602,6 +602,7 @@
       { key: 'unit', label: 'Unit' },
     ],
     rows: [],
+    ifc: M.snapshotIfc(() => S.picked),   // IFC beside CSV: each row an IfcPerformanceHistory (model.js)
   });
 
   let picking = 0;

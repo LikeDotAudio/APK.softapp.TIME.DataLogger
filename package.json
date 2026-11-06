@@ -1,0 +1,8 @@
+{
+  "name": "apk-softapp-time-datalogger",
+  "private": true,
+  "description": "No build. npm test: node unit tests of the Data Logger's model (series, unit bands, hover lookup) against answers captured from the live capture recorder.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

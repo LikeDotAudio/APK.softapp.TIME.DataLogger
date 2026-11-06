@@ -1,0 +1,14 @@
+{
+  "id": "TIME-DATA-LOGGER",
+  "name": "Data Logger",
+  "icon": "📈",
+  "entry": "index.html",
+  "tech": "web",
+  "group": "Artifacts",
+  "subGroup": "Captured",
+  "kind": "web",
+  "class": "artifact",
+  "description": "DATA LOGGER — every value the capture recorder keeps, plotted at once on one time axis: a timeline per device (a tick per captured rig), every numeric reading and setting of every device overlaid in one band per unit (or normalised), words (SIN, TRIG, NORM) as state segments, a crosshair reading every series' value with its unit, and the snapshot of any tick with filter, Copy and CSV.",
+  "requires": { "api": ["/api/os/captures"] },
+  "feeds": ["APK:OS/Recording"]
+}

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Logger</title>
+  <!-- Part of the APK.audio project — http://APK.audio — made by Anthony Kuzub
+       MIT Licence. Free, for everyone, for ever. Full text in LICENSE at the root.
+
+       DATA LOGGER — every value the capture recorder keeps, plotted at once on one
+       time axis. Owner, 2026-11-06, of the Recording page's timelines and snapshot:
+       "this should be its own app called Data logger … plot all those values on
+       the time line … all at once".
+
+         timelines   one row per recorded device, one tick per captured rig (red: turning dead)
+         numbers     every numeric reading and setting of every device, overlaid; values with
+                     different units never share a y-scale — each unit is its own band with its
+                     own axis (or, normalised, each series 0…100 % of its own range)
+         words       SIN, TRIG, NORM … as state segments on the same axis
+         crosshair   hover anywhere: every series' value at that moment, with its unit
+         snapshot    click a tick (or the plot): the whole rig as it was — filter, Copy, CSV
+
+       Reads only /api/os/captures* (WEB.OsApi): timeline, peak, recording, setups, rig.
+       No server of its own. ?span=<seconds> ?match=<text> ?device=<key> (solo) ?normalised=1 -->
+  <script>if (window.top !== window.self) document.documentElement.classList.add('apk-embedded');</script>
+  <link rel="stylesheet" href="vendor/apk-contracts/apk-tokens.css">
+  <link rel="stylesheet" href="vendor/apk-table/apk-table.css">
+  <link rel="stylesheet" href="css/data-logger.css">
+</head>
+<body>
+  <header class="transport">
+    <h1>📈 Data Logger</h1>
+    <div class="group" role="group" aria-label="How far back">
+      <button data-span="600">10m</button>
+      <button data-span="3600" class="on">1h</button>
+      <button data-span="21600">6h</button>
+      <button data-span="86400">24h</button>
+      <button data-span="604800">7d</button>
+    </div>
+    <button id="follow" class="on" title="Keep the right edge at now and keep values coming in">● LIVE</button>
+    <button id="zoom-out" title="Zoom out (Ctrl + wheel on the plot zooms around the cursor)">−</button>
+    <button id="zoom-in" title="Zoom in">+</button>
+    <div class="group" role="group" aria-label="Y scale">
+      <button id="scale-unit" class="on" title="One y-axis per unit: every series in a band shares its unit's scale">Axis per unit</button>
+      <button id="scale-norm" title="Each series 0…100 % of its own range in the window (hover still reads real values)">Normalised</button>
+    </div>
+    <select id="which" title="Which values are plotted">
+      <option value="all" selected>Every value</option>
+      <option value="changed">Settings that changed</option>
+      <option value="readings">Readings only</option>
+    </select>
+    <input type="search" id="match" placeholder="Filter: device, value, alias…">
+    <span class="clock" id="clock">—</span>
+    <span class="status" id="status">…</span>
+  </header>
+
+  <div class="work">
+    <aside class="legend" aria-label="Legend">
+      <div class="legend-bar">
+        <button id="show-all" title="Show every device and value again, and clear every solo">Show all</button>
+        <button id="expand-all" title="Open or close every device's values">▾ values</button>
+      </div>
+      <div class="legend-list" id="legend"><div class="empty">Loading…</div></div>
+    </aside>
+
+    <section class="stage-wrap" aria-label="All values on one time axis">
+      <canvas id="ruler" title="Drag to zoom into a stretch · double-click for the whole window"></canvas>
+      <div class="scroll" id="scroll">
+        <div class="stage" id="stage">
+          <canvas id="plot"></canvas>
+          <canvas id="over"></canvas>
+        </div>
+      </div>
+      <div class="tip" id="tip" hidden></div>
+    </section>
+
+    <aside class="readout" aria-label="Values at the crosshair">
+      <div class="readout-head"><b id="readout-time">now</b><small id="readout-note">hover the plot</small></div>
+      <div class="readout-list" id="readout"></div>
+    </aside>
+  </div>
+
+  <section class="snapshot" aria-label="The snapshot, as it was">
+    <div class="snap-head">
+      <h2>The snapshot, as it was</h2>
+      <button id="prev-tick" title="The rig before">‹</button>
+      <button id="next-tick" title="The rig after">›</button>
+      <span id="snap-title" class="snap-title">Click a tick on a timeline, or the plot.</span>
+    </div>
+    <div id="snap-table" class="snap-table"></div>
+  </section>
+
+  <script src="vendor/apk-table/apk-table.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/data-logger.js"></script>
+</body>
+</html>

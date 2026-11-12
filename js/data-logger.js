@@ -317,12 +317,15 @@
         if (p[0] > view.to) break;
         continue;
       }
+      const cut = started ? M.gapAfter(s, lastT) : Infinity;
+      if (cut <= p[0]) { g.lineTo(X(Math.max(cut, view.from)), prevY); started = false; }   // the gap: held up to it, nothing across
       const x = X(t), y = bandY(row, s, p[1]);
       if (!started) { g.moveTo(x, y); started = true; } else { g.lineTo(x, prevY); g.lineTo(x, y); }
       prevY = y; lastT = t;
       if (p[0] > view.to) break;
     }
-    if (started && lastT != null && end > lastT) g.lineTo(X(end), prevY);
+    const stopAt = lastT != null ? Math.min(end, M.gapAfter(s, lastT)) : end;
+    if (started && lastT != null && stopAt > lastT) g.lineTo(X(stopAt), prevY);
     return { ol, lone: started && lastT != null && end <= lastT ? [X(lastT), prevY] : null };
   }
 
@@ -417,7 +420,7 @@
         const stop = Math.max(s.until || 0, ch.length ? ch[ch.length - 1][0] : 0);
         g.font = '9px ui-monospace, monospace';
         for (let i = Math.max(0, M.lastAtOrBefore(ch, view.from)); i < ch.length; i++) {
-          const t0 = ch[i][0], t1 = i + 1 < ch.length ? ch[i + 1][0] : stop;
+          const t0 = ch[i][0], t1 = Math.min(i + 1 < ch.length ? ch[i + 1][0] : stop, M.gapAfter(s, t0));   // a word stops at the gap
           if (t0 > view.to) break;
           if (t1 < view.from) continue;
           const x0 = Math.max(G, X(t0)), x1 = Math.min(G + W, X(Math.max(t1, t0)));

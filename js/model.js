@@ -150,13 +150,16 @@
           kind: numeric ? 'numeric' : 'state',
           bucket: r.bucket_seconds || 0,
           points: [], changes: [],
+          // THE GAP (owner 2026-11-12): the one stored NULL the recorder writes when a unit is
+          // tombstoned. Nothing is held across it: a line, a word and a lookup all stop there.
+          gaps: (r.changes || []).filter((c) => c[1] == null).map((c) => c[0]).sort((a, b) => a - b),
           first: r.first_ts, until: Math.max(r.last_ts || 0, lastTick, lastRecord),
           distinct: r.distinct || 0, now: r.now,
         };
         if (numeric) {
           s.points = r.series.map((p) => [p[0], p[1], p[2], p[3]]).sort((a, b) => a[0] - b[0]);
         } else {
-          s.changes = (r.changes || []).map((c) => [c[0], String(c[1])]).sort((a, b) => a[0] - b[0]);
+          s.changes = (r.changes || []).filter((c) => c[1] != null).map((c) => [c[0], String(c[1])]).sort((a, b) => a[0] - b[0]);
           if (!s.changes.length && r.now != null) s.changes.push([r.first_ts ?? r.last_ts, String(r.now)]);
           if (!s.changes.length) continue;
         }
@@ -202,6 +205,12 @@
     return at;
   }
 
+  /* The first gap after t (Infinity when none): where a value held from t stops. */
+  function gapAfter(s, t) {
+    for (const g of s.gaps || []) if (g > t) return g;
+    return Infinity;
+  }
+
   /* A series' value at t: held from the last point at or before it, up to `until`
      (plus a little slack for live points); null before it began or after it stopped. */
   function valueAt(s, t, slack = 0) {
@@ -210,6 +219,7 @@
     if (t > Math.max(s.until || 0, list[list.length - 1][0]) + slack) return null;
     const i = lastAtOrBefore(list, t);
     if (i < 0) return null;
+    if (gapAfter(s, list[i][0]) <= t) return null;      // in the gap: nothing is read
     const v = list[i][1];
     return s.kind === 'numeric' && (isOL(v) || isOL(list[i][3])) ? OVERLOAD : v;
   }
@@ -435,7 +445,7 @@
 
   return {
     OVERLOAD, isOL, UNITLESS, ON_OFF, num, normUnit, fmt, withUnit, autoName, autoAlias, roleOf, seriesId,
-    unitsFor, buildSeries, applyLive, lastAtOrBefore, valueAt, isBinary, unitKey, rangeIn, padded,
+    unitsFor, buildSeries, applyLive, lastAtOrBefore, gapAfter, valueAt, isBinary, unitKey, rangeIn, padded,
     groupByUnit, scale, position, axisTicks, symlog, readout, niceTicks, visible, changes, snapshotRows, snapshotIfc, nearestTick, deviceSlots,
   };
 }));

@@ -221,3 +221,22 @@ test('a bucket whose mean holds an overload reads OL, never a huge number', () =
   assert.equal(r.overload, true);
   assert.ok(r.hi <= 3 && r.lo >= 1);
 });
+
+test('the gap: a stored NULL stops a value — no line, no word, no lookup across it (owner 2026-11-12)', () => {
+  const peaks = { 'visa/Load/6060B/Dev722': { records: [
+    { recording: { device: 'visa/Load/6060B/Dev722', leaf: 'Reading/Measure_All/voltage', kind: 'numeric', unit: 'V', bucket_seconds: 10,
+      series: [[0, 5, 5, 5], [10, 5.1, 5.1, 5.1]], changes: [[20, null]], first_ts: 0, last_ts: 20 } },
+    { recording: { device: 'visa/Load/6060B/Dev722', leaf: 'Reading/Measure_All/mode', kind: 'text',
+      changes: [[0, 'CURR'], [20, null]], first_ts: 0, last_ts: 20, now: null } },
+  ] } };
+  const series = M.buildSeries(peaks, { ticks: { 'visa/Load/6060B/Dev722': [0, 10, 100] } });
+  const volt = series.find((x) => x.leaf.endsWith('voltage'));
+  const mode = series.find((x) => x.leaf.endsWith('mode'));
+  assert.deepEqual(volt.gaps, [20]);
+  assert.equal(M.valueAt(volt, 15), 5.1, 'held before the gap');
+  assert.equal(M.valueAt(volt, 50), null, 'nothing read inside the gap');
+  assert.deepEqual(mode.changes, [[0, 'CURR']], 'a NULL is never the word "null"');
+  assert.equal(M.valueAt(mode, 50), null);
+  assert.equal(M.gapAfter(volt, 10), 20);
+  assert.equal(M.gapAfter(volt, 20), Infinity);
+});

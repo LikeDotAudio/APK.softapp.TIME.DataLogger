@@ -29,7 +29,9 @@
      · PUSH DOWN / PULL UP  — zooms x in / out, about the pointer's x when the
                               pointer is over the plot, else about the centre;
      · SLIDE forward / back — pans y, where the graph has a y range;
-     · ROCK (tip forward / back) — zooms y in / out, about the pointer's y;
+     · ROCK (tip forward / back) — zooms y in / out, about the pointer's y
+                              (the SpaceMouse setting consumers.graphs_rock
+                              'forward_out' turns that round: forward zooms out);
      · EITHER BUTTON        — reset to auto / full range.
 
    WHICH GRAPH. The one under the pointer; else the one holding keyboard focus;
@@ -40,8 +42,9 @@
    route-puck.js) as { apkos: 'puck', action: 'move', pan: {dx, dy}, zoom, unit }
    once per animation frame and { apkos: 'puck', action: 'button' } on a press;
    this module listens for them. A window the shell draws itself registers
-   APKGraphPuck.surface(handle) as OS.puckSurfaces[appId]. consumers.graphs
-   false → ignored. The writes are buffered and flushed once per animation
+   APKGraphPuck.surface(handle) as OS.puckSurfaces[appId]; the shell hands
+   that function each move frame and, for a press, { action: 'button', button }
+   (route-puck.js OS.puckButtons). consumers.graphs false → ignored. The writes are buffered and flushed once per animation
    frame through setView, last value wins.
 
    The math is pure and exported for the tests (apk-graph-puck.test.js). */
@@ -115,7 +118,8 @@
          view    { x: [lo, hi], y: [lo, hi] | null }
          motion  { pan: {dx, dy} (CSS px, + right / up), zoom (factor, > 1 in), unit: {pitch, …} }
          ctx     { plotW, plotH, ax, ay (anchor shares, 0..1, ay from the bottom), dt,
-                   xLog, yLog, boundsX, boundsY, firstX, firstY, uniform }
+                   xLog, yLog, boundsX, boundsY, firstX, firstY, uniform,
+                   rock (+1: rock forward zooms y in — the default; −1: out) }
        → the next view. */
     function step(view, motion, ctx) {
         const c = ctx || {};
@@ -125,8 +129,10 @@
         const pitch = Math.abs(num(u.pitch)) < RATE.DEAD ? 0 : Math.max(-1, Math.min(1, num(u.pitch)));
         const dt = Math.min(RATE.DT_MAX, num(c.dt) > 0 ? c.dt : 1 / 60);
         const zx = num(m.zoom) > 0 ? m.zoom : 1;
-        /* Rock forward (+pitch) zooms y in, back zooms it out. */
-        const zy = Math.exp(pitch * RATE.ZOOM_E_S * dt);
+        /* Rock forward (+pitch) zooms y in, back zooms it out — unless the
+           SpaceMouse setting turns the rock round (ctx.rock = −1). */
+        const rock = num(c.rock) < 0 ? -1 : 1;
+        const zy = Math.exp(rock * pitch * RATE.ZOOM_E_S * dt);
         const fx = c.uniform ? zx * zy : zx;
         const fy = c.uniform ? zx * zy : zy;
         const out = { x: view.x, y: view.y || null };
@@ -153,7 +159,11 @@
         return { ax, ay };
     }
 
-    const api = { RATE, pan, zoom, clamp, step, anchorIn, minWidth };
+    /* The rock's sign off the SpaceMouse window's consumers (all its switches
+       ride every puck frame): 'forward_out' → −1, anything else → +1. Pure. */
+    const rockSign = (consumers) => (consumers && consumers.graphs_rock === 'forward_out' ? -1 : 1);
+
+    const api = { RATE, pan, zoom, clamp, step, anchorIn, minWidth, rockSign };
     root.APKGraphPuck = api;
     if (typeof module === 'object' && module.exports) module.exports = api;
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
@@ -202,7 +212,7 @@
     }
 
     /* One move frame for one graph. Returns true when the view changed. */
-    function drive(h, motion) {
+    function drive(h, motion, consumers) {
         const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
         const dt = h._lastAt && now - h._lastAt < 500 ? (now - h._lastAt) / 1000 : 1 / 60;
         h._lastAt = now;
@@ -220,7 +230,8 @@
             plotW: rect.width, plotH: rect.height, ax: at.ax, ay: at.ay, dt,
             xLog: !!valOf(h.xLog), yLog: !!valOf(h.yLog),
             boundsX: valOf(h.boundsX), boundsY: valOf(h.boundsY),
-            firstX: h._first.x, firstY: h._first.y, uniform: !!h.uniform
+            firstX: h._first.x, firstY: h._first.y, uniform: !!h.uniform,
+            rock: rockSign(consumers || (motion && motion.consumers))
         });
         const same = (a, b) => (!a && !b) || (a && b && a[0] === b[0] && a[1] === b[1]);
         if (same(next.x, view.x) && same(next.y, view.y)) return false;
@@ -251,7 +262,7 @@
         if (d.consumers && d.consumers.graphs === false) return;
         const h = pick(false);
         if (!h) return;
-        if (d.action === 'move') drive(h, d);
+        if (d.action === 'move') drive(h, d, d.consumers);
         else if (d.action === 'button') reset(h);
     });
 
@@ -264,7 +275,9 @@
         return (motion, win, consumers) => {
             if (consumers && consumers.graphs === false) return false;
             if (!handle.el.isConnected) { handles.delete(handle); return false; }
-            drive(handle, motion);
+            /* A press (route-puck.js OS.puckButtons): either button resets. */
+            if (motion && motion.action === 'button') { reset(handle); return true; }
+            drive(handle, motion, consumers);
             return true;
         };
     }

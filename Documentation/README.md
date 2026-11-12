@@ -14,5 +14,5 @@ The documentation for `TIME.DataLogger`, in the same lanes as the APK.audio mono
 <!-- /wiki:lanes -->
 
 <!-- wiki:smoke -->
-**Smoke test** — ❌ FAIL 2/3 since 2026-11-06 17:29 EST — [results](%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md)
+**Smoke test** — ✅ PASS 3/3 since 2026-11-12 00:15 EST — [results](%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md)
 <!-- /wiki:smoke -->

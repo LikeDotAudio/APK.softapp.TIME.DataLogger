@@ -39,6 +39,7 @@
     hiddenDevices: new Set(remember('hiddenDevices', [])), hiddenSeries: new Set(remember('hiddenSeries', [])),
     soloDevices: new Set(), soloSeries: new Set(), open: new Set(remember('open', [])),
     which: remember('which', 'all'), normalised: remember('normalised', false), match: '',
+    logTime: remember('logTime', true),
     hover: null, hot: null, picked: null, fetched: null,
   };
 
@@ -165,8 +166,23 @@
   // ------------------------------------------------------------- geometry
   const gutter = () => (window.innerWidth < 700 ? 96 : 150);
   const plotWidth = () => Math.max(50, $('plot').clientWidth - gutter() - RIGHT);
-  const X = (t) => gutter() + ((t - view.from) / (view.to - view.from)) * plotWidth();
-  const timeAtX = (x) => view.from + ((x - gutter()) / plotWidth()) * (view.to - view.from);
+  // LOG TIME (owner 2026-11-11: "time slows down like a doppler effect, it
+  // compresses log"). The right edge is wide; the further back a moment is,
+  // the tighter it packs, until it passes off the left. Age from the right edge
+  // is warped by ln(1 + age/knee): the last span/200 is near-linear, the rest
+  // shrinks. The warp is monotonic, so every drawing and hover path that goes
+  // through X / timeAtX is unchanged.
+  const knee = () => Math.max(1, (view.to - view.from) / 200);
+  const warpU = (age) => Math.log1p(Math.max(0, age) / knee()) / Math.log1p((view.to - view.from) / knee());
+  const X = (t) => (S.logTime
+    ? gutter() + (1 - warpU(view.to - t)) * plotWidth()
+    : gutter() + ((t - view.from) / (view.to - view.from)) * plotWidth());
+  const timeAtX = (x) => {
+    const f = (x - gutter()) / plotWidth();
+    if (!S.logTime) return view.from + f * (view.to - view.from);
+    const k = knee();
+    return view.to - k * Math.expm1((1 - f) * Math.log1p((view.to - view.from) / k));
+  };
 
   function sized(canvas, h) {
     const dpr = window.devicePixelRatio || 1;
@@ -186,6 +202,36 @@
     const want = (view.to - view.from) / Math.max(1, plotWidth() / 110);
     return STEPS.find((s) => s >= want) || 86400 * Math.ceil(want / 86400);
   }
+  // The time grid. Linear: a nice step of wall-clock times. Log: round ages
+  // back from the right edge (now, -5 s ... -1 d) at least 70 px apart, and a
+  // minor line at every 1..9 of each decade, so the grid thickens into the past.
+  function grid() {
+    if (!S.logTime) {
+      const step = niceStep();
+      const majors = [], minors = [];
+      for (let t = Math.ceil(view.from / step) * step; t < view.to; t += step) majors.push({ t, text: label(t, step) });
+      const minor = step / 5;
+      for (let t = Math.ceil(view.from / minor) * minor; t < view.to; t += minor) minors.push(t);
+      return { majors, minors };
+    }
+    const span = view.to - view.from;
+    const ago = (a) => (a === 0 ? (view.follow ? 'now' : label(view.to, 1))
+      : a >= 86400 ? `-${+(a / 86400).toFixed(1)}d`
+      : a >= 3600 ? `-${+(a / 3600).toFixed(1)}h`
+      : a >= 60 ? `-${+(a / 60).toFixed(1)}m` : `-${a}s`);
+    const majors = [], minors = [];
+    let lastX = Infinity;
+    for (const a of [0].concat(STEPS, [259200, 604800, 1209600, 2592000])) {
+      if (a > span) break;
+      const t = view.to - a, x = X(t);
+      if (a && lastX - x < 70) continue;
+      majors.push({ t, text: ago(a) }); lastX = x;
+    }
+    for (let d = 1; d < span; d *= 10) {
+      for (let k = 1; k < 10; k++) if (d * k < span) minors.push(view.to - d * k);
+    }
+    return { majors, minors };
+  }
   function label(t, step) {
     const d = new Date(t * 1000);
     if (step >= 86400) return d.toLocaleDateString();
@@ -203,18 +249,20 @@
   function drawRuler() {
     const canvas = $('ruler');
     const [g, w, h] = sized(canvas);
-    const step = niceStep();
+    const { majors, minors } = grid();
     g.fillStyle = '#777'; g.font = '10px ui-monospace, monospace'; g.textBaseline = 'top';
-    g.fillText(view.follow ? 'LIVE' : 'paused', 8, 8);
+    g.fillText(`${view.follow ? 'LIVE' : 'paused'}${S.logTime ? ' · log t' : ''}`, 8, 8);
     g.strokeStyle = '#444'; g.fillStyle = '#aaa';
     g.beginPath();
-    for (let t = Math.ceil(view.from / step) * step; t < view.to; t += step) {
-      const x = Math.round(X(t)) + 0.5;
+    for (const m of majors) {
+      const x = Math.round(X(m.t)) + 0.5;
       g.moveTo(x, h - 8); g.lineTo(x, h);
-      g.fillText(label(t, step), x + 3, 4);
+      // the right-edge label sits left of its tick, or it would fall off the plot
+      g.textAlign = S.logTime && m.t >= view.to ? 'right' : 'left';
+      g.fillText(m.text, S.logTime && m.t >= view.to ? x - 3 : x + 3, 4);
     }
-    const minor = step / 5;
-    for (let t = Math.ceil(view.from / minor) * minor; t < view.to; t += minor) {
+    g.textAlign = 'left';
+    for (const t of minors) {
       const x = Math.round(X(t)) + 0.5;
       g.moveTo(x, h - 3); g.lineTo(x, h);
     }
@@ -282,10 +330,15 @@
     const G = gutter(), W = plotWidth();
     g.fillStyle = '#121212'; g.fillRect(0, 0, w, S.height);
     // the time grid, across everything
-    const step = niceStep();
+    const lines = grid();
     g.strokeStyle = 'rgba(255,255,255,.04)'; g.beginPath();
-    for (let t = Math.ceil(view.from / step) * step; t < view.to; t += step) { const x = Math.round(X(t)) + 0.5; g.moveTo(x, 0); g.lineTo(x, S.height); }
+    for (const m of lines.majors) { const x = Math.round(X(m.t)) + 0.5; g.moveTo(x, 0); g.lineTo(x, S.height); }
     g.stroke();
+    if (S.logTime) {   // the decade minors, fainter: the grid thickens into the past
+      g.strokeStyle = 'rgba(255,255,255,.022)'; g.beginPath();
+      for (const t of lines.minors) { const x = Math.round(X(t)) + 0.5; g.moveTo(x, 0); g.lineTo(x, S.height); }
+      g.stroke();
+    }
     g.textBaseline = 'middle';
     for (const row of S.layout) {
       if (row.type === 'header' || row.type === 'note') {
@@ -772,6 +825,15 @@
     $('scale-norm').classList.toggle('on', normalised);
     draw();
   }
+  function setTimeAxis(log) {
+    S.logTime = log;
+    keep('logTime', log);
+    $('time-log').classList.toggle('on', log);
+    $('time-lin').classList.toggle('on', !log);
+    draw();
+  }
+  $('time-log').addEventListener('click', () => setTimeAxis(true));
+  $('time-lin').addEventListener('click', () => setTimeAxis(false));
   $('scale-unit').addEventListener('click', () => setScale(false));
   $('scale-norm').addEventListener('click', () => setScale(true));
   $('which').addEventListener('change', (e) => { S.which = e.target.value; keep('which', S.which); update(); });
@@ -792,6 +854,9 @@
   $('which').value = S.which;
   $('scale-unit').classList.toggle('on', !S.normalised);
   $('scale-norm').classList.toggle('on', S.normalised);
+  if (params.has('log')) S.logTime = params.get('log') !== '0';
+  $('time-log').classList.toggle('on', S.logTime);
+  $('time-lin').classList.toggle('on', !S.logTime);
   const span = Number(params.get('span')) || 3600;
   view.span = span; view.to = now(); view.from = view.to - span;
   document.querySelectorAll('[data-span]').forEach((b) => b.classList.toggle('on', Number(b.dataset.span) === span));

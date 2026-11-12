@@ -205,6 +205,26 @@
   // The time grid. Linear: a nice step of wall-clock times. Log: round ages
   // back from the right edge (now, -5 s ... -1 d) at least 70 px apart, and a
   // minor line at every 1..9 of each decade, so the grid thickens into the past.
+  // THE GRID FLOWS WITH THE TIME (owner 2026-11-11: "the grid needs to go with
+  // it and be drawn with it"). Lines sit on wall-clock instants, so they ride
+  // left with the data and squeeze together as they age. The step widens
+  // (0.5 s, 1 s, 5 s ... 1 w) wherever lines would crowd closer than `gap` px;
+  // each step divides the next, so a coarser line is always on a finer one's
+  // instant and nothing jumps when the step changes. major = on the next step.
+  function flowGrid(to, from, xOf, gap) {
+    const STEP = [0.5, 1, 5, 10, 30, 60, 300, 600, 1800, 3600, 21600, 86400, 604800];
+    const lines = [];
+    let k = 0;
+    let t = Math.floor(to / STEP[0]) * STEP[0];
+    while (t > from && lines.length < 4000) {
+      while (k < STEP.length - 1 && Math.abs(xOf(t) - xOf(t - STEP[k])) < gap) { k += 1; t = Math.floor(t / STEP[k]) * STEP[k]; }
+      if (t <= from) break;
+      const next = STEP[k + 1];
+      lines.push({ t, major: !next || Math.abs(t / next - Math.round(t / next)) < 1e-9 });
+      t -= STEP[k];
+    }
+    return lines;
+  }
   function grid() {
     if (!S.logTime) {
       const step = niceStep();
@@ -227,10 +247,9 @@
       if (a && lastX - x < 70) continue;
       majors.push({ t, text: ago(a) }); lastX = x;
     }
-    for (let d = 1; d < span; d *= 10) {
-      for (let k = 1; k < 10; k++) if (d * k < span) minors.push(view.to - d * k);
-    }
-    return { majors, minors };
+    const flow = flowGrid(view.to, view.from, X, 7);
+    for (const l of flow) minors.push(l.t);
+    return { majors, minors, flow };
   }
   function label(t, step) {
     const d = new Date(t * 1000);
@@ -331,12 +350,14 @@
     g.fillStyle = '#121212'; g.fillRect(0, 0, w, S.height);
     // the time grid, across everything
     const lines = grid();
-    g.strokeStyle = 'rgba(255,255,255,.04)'; g.beginPath();
-    for (const m of lines.majors) { const x = Math.round(X(m.t)) + 0.5; g.moveTo(x, 0); g.lineTo(x, S.height); }
+    // log: the flowing grid (wall-clock lines riding left with the data); linear: the step lines, which flow already
+    const strong = lines.flow ? lines.flow.filter((l) => l.major).map((l) => l.t) : lines.majors.map((m) => m.t);
+    g.strokeStyle = 'rgba(255,255,255,.045)'; g.beginPath();
+    for (const t of strong) { const x = Math.round(X(t)) + 0.5; g.moveTo(x, 0); g.lineTo(x, S.height); }
     g.stroke();
-    if (S.logTime) {   // the decade minors, fainter: the grid thickens into the past
+    if (lines.flow) {
       g.strokeStyle = 'rgba(255,255,255,.022)'; g.beginPath();
-      for (const t of lines.minors) { const x = Math.round(X(t)) + 0.5; g.moveTo(x, 0); g.lineTo(x, S.height); }
+      for (const l of lines.flow) { if (l.major) continue; const x = Math.round(X(l.t)) + 0.5; g.moveTo(x, 0); g.lineTo(x, S.height); }
       g.stroke();
     }
     g.textBaseline = 'middle';

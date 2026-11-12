@@ -684,6 +684,31 @@
     setView(now() - span, now(), true);
   });
 
+  // THE SPACEMOUSE FLIES THE TIME AXIS (vendor/apk-graph-puck, owner 2026-11-11:
+  // "anything with a graph"): slide pans, push down zooms in about the pointer —
+  // about now while LIVE, so the right edge stays now — and a button is the
+  // double-click above. Panning back to now picks LIVE up again. No y range:
+  // the bands are each their own scale.
+  if (window.APKGraphPuck && window.APKGraphPuck.attach) {
+    window.APKGraphPuck.attach({
+      el: $('scroll').parentElement || $('scroll'),
+      name: 'Data Logger',
+      plotRect: () => {
+        const b = $('plot').getBoundingClientRect();
+        return { left: b.left + gutter(), top: b.top, width: plotWidth(), height: b.height };
+      },
+      getView: () => ({ x: [view.from, view.to], y: null }),
+      // LIVE stays LIVE while the right edge holds (a zoom about now), and
+      // comes back when the hand pans past now; panning back into the past leaves it.
+      setView: (v) => setView(v.x[0], v.x[1], (view.follow && v.x[1] >= view.to) || v.x[1] >= now()),
+      reset: () => {
+        const span = Number(document.querySelector('[data-span].on')?.dataset.span || 3600);
+        setView(now() - span, now(), true);
+      },
+      anchorX: () => (view.follow ? 1 : null),
+    });
+  }
+
   // ------------------------------------------------------------- refreshing
   let busy = false, again = null;
   async function refresh(series) {

@@ -8,5 +8,6 @@ How to use it and how it is built.
 | Page | What |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | TIME.DataLogger architecture |
+| [INTERFACES.md](INTERFACES.md) | APK.softapp.TIME.DataLogger — interfaces and deployment |
 | [SMOKE.md](SMOKE.md) | Smoke test — TIME.DataLogger |
 <!-- /wiki:index -->
